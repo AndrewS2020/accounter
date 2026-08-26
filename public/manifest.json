@@ -1,0 +1,21 @@
+{
+  "name": "Accounter — Рахунки та Акти для ФОП",
+  "short_name": "Accounter",
+  "description": "Автономний додаток для швидкого створення, ведення та експорту у DOCX рахунків і актів",
+  "start_url": "/",
+  "id": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "uk",
+  "categories": ["business", "finance", "productivity"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

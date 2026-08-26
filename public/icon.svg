@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="50%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <linearGradient id="docGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#f1f5f9"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="16" stdDeviation="20" flood-color="#0f172a" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+
+  <!-- Background rounded squircle -->
+  <rect width="512" height="512" rx="128" fill="url(#bgGrad)"/>
+
+  <!-- Document Sheet with shadow -->
+  <g filter="url(#shadow)">
+    <!-- Base Document -->
+    <path d="M148 108 C148 94.7 158.7 84 172 84 L308 84 L364 140 L364 404 C364 417.3 353.3 428 340 428 L172 428 C158.7 428 148 417.3 148 404 Z" fill="url(#docGrad)"/>
+    <!-- Folded Corner -->
+    <path d="M308 84 L308 132 C308 136.4 311.6 140 316 140 L364 140 Z" fill="#cbd5e1"/>
+
+    <!-- Document Lines -->
+    <rect x="188" y="180" width="136" height="14" rx="7" fill="#2563eb"/>
+    <rect x="188" y="214" width="90" height="10" rx="5" fill="#94a3b8"/>
+    <rect x="188" y="244" width="136" height="10" rx="5" fill="#cbd5e1"/>
+    <rect x="188" y="270" width="136" height="10" rx="5" fill="#cbd5e1"/>
+    <rect x="188" y="296" width="90" height="10" rx="5" fill="#cbd5e1"/>
+
+    <!-- Checkmark Badge in Green/Teal -->
+    <circle cx="332" cy="356" r="42" fill="#10b981"/>
+    <path d="M318 356 L328 366 L348 346" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

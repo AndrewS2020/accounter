@@ -1,0 +1,6 @@
+{
+  "name": "ФОП Документи — Рахунки та Акти",
+  "description": "Локальний додаток для виписки рахунків на оплату та актів наданих послуг для ФОП України",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
