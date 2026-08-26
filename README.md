@@ -1,20 +1,24 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Accounter — Рахунки та Акти для ФОП
 
-# Run and deploy your AI Studio app
+Автономний PWA-додаток для швидкого створення, ведення та експорту у DOCX рахунків і актів наданих послуг для ФОП України.
 
-This contains everything you need to run your app locally.
+## Можливості
 
-View your app in AI Studio: https://ai.studio/apps/37440532-227f-4f52-984c-fe32c9bb6e12
+- 📄 **Генерація та експорт у DOCX**: точна відповідність офіційним стандартам (рахунки та акти).
+- 💾 **Автономне збереження**: база даних працює в **IndexedDB** прямо у вашому браузері без сервера.
+- 📱 **PWA (Progressive Web App)**: можливість встановити як окремий додаток на macOS, Windows, iOS або Android.
+- 🔄 **Імпорт / Експорт бази**: резервне копіювання у `.json` файл для перенесення на інший пристрій чи браузер.
+- 🔒 **100% Конфіденційність**: усі ваші дані залишаються виключно на вашому пристрої.
 
-## Run Locally
+## Запуск та збірка
 
-**Prerequisites:**  Node.js
+```bash
+# Встановлення залежностей
+npm install
 
+# Запуск локально
+npm run dev
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+# Збірка статичного додатку для публікації
+npm run build
+```
