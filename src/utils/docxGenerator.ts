@@ -11,8 +11,78 @@ import {
   AlignmentType,
   VerticalAlign,
   ShadingType,
+  ImageRun,
 } from "docx";
 import { numberToWordsUk, formatCurrencyUk } from "./numberToWordsUk";
+
+function parsePngDataUrl(
+  dataUrl?: string
+): { bytes: Uint8Array; width: number; height: number } | null {
+  if (!dataUrl || typeof dataUrl !== "string") return null;
+  const match = dataUrl.match(/^data:image\/png;base64,(.+)$/);
+  if (!match) return null;
+
+  try {
+    const base64 = match[1];
+    let bytes: Uint8Array;
+    if (typeof atob === "function") {
+      const binary = atob(base64);
+      bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+    } else if (typeof Buffer !== "undefined") {
+      bytes = new Uint8Array(Buffer.from(base64, "base64"));
+    } else {
+      return null;
+    }
+
+    // Read PNG dimensions from IHDR chunk (bytes 16..23)
+    let width = 300;
+    let height = 100;
+    if (bytes.length >= 24) {
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const w = view.getUint32(16, false);
+      const h = view.getUint32(20, false);
+      if (w > 0 && h > 0) {
+        width = w;
+        height = h;
+      }
+    }
+
+    return { bytes, width, height };
+  } catch {
+    return null;
+  }
+}
+
+function buildSignatureParagraph(
+  doc: any,
+  maxWidth: number,
+  maxHeight: number
+): Paragraph {
+  const sig =
+    doc?.includeSignature !== false ? parsePngDataUrl(doc?.fopSnapshot?.signatureDataUrl) : null;
+
+  if (!sig) {
+    return new Paragraph({ children: [run("(підпис)", { size: 14, color: C.slate500 })] });
+  }
+
+  const ratio = Math.min(maxWidth / sig.width, maxHeight / sig.height, 1);
+  const drawW = Math.max(24, Math.round(sig.width * ratio));
+  const drawH = Math.max(12, Math.round(sig.height * ratio));
+
+  return new Paragraph({
+    spacing: { before: 0, after: 0 },
+    children: [
+      new ImageRun({
+        data: sig.bytes,
+        type: "png",
+        transformation: { width: drawW, height: drawH },
+      }),
+    ],
+  });
+}
 
 function formatUkDateLong(dateStr: string): string {
   const months = [
@@ -371,13 +441,16 @@ function itemsTable(doc: any) {
   const colWidths = [500, 4838, 800, 800, 1350, 1350]; // Total = 9638
   const cellMargins = { top: 60, bottom: 60, left: 80, right: 80 };
 
+  const isAct = doc?.type === "ACT";
+  const headerShading = isAct ? undefined : { type: ShadingType.CLEAR, color: "auto", fill: C.slate100 };
+
   const header = new TableRow({
     children: [
       new TableCell({
         width: { size: colWidths[0], type: WidthType.DXA },
         borders: tableBordersAll800,
         margins: cellMargins,
-        shading: { type: ShadingType.CLEAR, color: "auto", fill: C.slate100 },
+        ...(headerShading ? { shading: headerShading } : {}),
         verticalAlign: VerticalAlign.CENTER,
         children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [run("№", { bold: true, size: 17 })] })],
       }),
@@ -385,7 +458,7 @@ function itemsTable(doc: any) {
         width: { size: colWidths[1], type: WidthType.DXA },
         borders: tableBordersAll800,
         margins: cellMargins,
-        shading: { type: ShadingType.CLEAR, color: "auto", fill: C.slate100 },
+        ...(headerShading ? { shading: headerShading } : {}),
         verticalAlign: VerticalAlign.CENTER,
         children: [new Paragraph({ alignment: AlignmentType.LEFT, children: [run("Найменування робіт / послуг", { bold: true, size: 17 })] })],
       }),
@@ -393,7 +466,7 @@ function itemsTable(doc: any) {
         width: { size: colWidths[2], type: WidthType.DXA },
         borders: tableBordersAll800,
         margins: cellMargins,
-        shading: { type: ShadingType.CLEAR, color: "auto", fill: C.slate100 },
+        ...(headerShading ? { shading: headerShading } : {}),
         verticalAlign: VerticalAlign.CENTER,
         children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [run("К-сть", { bold: true, size: 17 })] })],
       }),
@@ -401,7 +474,7 @@ function itemsTable(doc: any) {
         width: { size: colWidths[3], type: WidthType.DXA },
         borders: tableBordersAll800,
         margins: cellMargins,
-        shading: { type: ShadingType.CLEAR, color: "auto", fill: C.slate100 },
+        ...(headerShading ? { shading: headerShading } : {}),
         verticalAlign: VerticalAlign.CENTER,
         children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [run("Од.", { bold: true, size: 17 })] })],
       }),
@@ -409,7 +482,7 @@ function itemsTable(doc: any) {
         width: { size: colWidths[4], type: WidthType.DXA },
         borders: tableBordersAll800,
         margins: cellMargins,
-        shading: { type: ShadingType.CLEAR, color: "auto", fill: C.slate100 },
+        ...(headerShading ? { shading: headerShading } : {}),
         verticalAlign: VerticalAlign.CENTER,
         children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [run("Ціна, грн", { bold: true, size: 17 })] })],
       }),
@@ -417,7 +490,7 @@ function itemsTable(doc: any) {
         width: { size: colWidths[5], type: WidthType.DXA },
         borders: tableBordersAll800,
         margins: cellMargins,
-        shading: { type: ShadingType.CLEAR, color: "auto", fill: C.slate100 },
+        ...(headerShading ? { shading: headerShading } : {}),
         verticalAlign: VerticalAlign.CENTER,
         children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [run("Сума, грн", { bold: true, size: 17 })] })],
       }),
@@ -566,85 +639,35 @@ function totalsTable(totalAmount: number) {
   });
 }
 
-// 6. Sum in words container
-function sumInWordsBox(totalInWords: string) {
-  const boxBorder = {
-    top: borderSolid200,
-    bottom: borderSolid200,
-    left: borderSolid200,
-    right: borderSolid200,
-  };
-
-  return new Table({
-    width: { size: PAGE_WIDTH, type: WidthType.DXA },
-    columnWidths: [PAGE_WIDTH],
-    borders: boxBorder,
-    rows: [
-      new TableRow({
-        children: [
-          new TableCell({
-            width: { size: PAGE_WIDTH, type: WidthType.DXA },
-            shading: { type: ShadingType.CLEAR, color: "auto", fill: C.slate50 },
-            margins: { top: 80, bottom: 80, left: 120, right: 120 },
-            borders: boxBorder,
-            children: [
-              new Paragraph({
-                children: [
-                  run("Сума прописом: ", { bold: true, size: 17, color: C.slate700 }),
-                  run(totalInWords, { italics: true, size: 17, color: C.slate900 }),
-                ],
-              }),
-            ],
-          }),
-        ],
-      }),
+// 6. Sum in words container (clean plain text, no fill or border)
+function sumInWordsBox(totalInWords: string, _isInvoice = true) {
+  return new Paragraph({
+    spacing: { before: 80, after: 120 },
+    children: [
+      run("Сума прописом: ", { bold: true, size: 17, color: C.slate700 }),
+      run(totalInWords, { italics: true, size: 17, color: C.slate900 }),
     ],
   });
 }
 
-// 7. Act mandatory clause
+// 7. Act mandatory clause (plain clean text, no grey fill or left bar)
 function actClauseBox(actText?: string) {
-  const leftThickBorder = {
-    left: { style: BorderStyle.SINGLE, size: 24, color: C.slate800 },
-    top: borderNone,
-    bottom: borderNone,
-    right: borderNone,
-  };
-
-  return new Table({
-    width: { size: PAGE_WIDTH, type: WidthType.DXA },
-    columnWidths: [PAGE_WIDTH],
-    borders: leftThickBorder,
-    rows: [
-      new TableRow({
-        children: [
-          new TableCell({
-            width: { size: PAGE_WIDTH, type: WidthType.DXA },
-            shading: { type: ShadingType.CLEAR, color: "auto", fill: C.slate50 },
-            margins: { top: 90, bottom: 90, left: 140, right: 120 },
-            borders: leftThickBorder,
-            children: [
-              new Paragraph({
-                children: [
-                  run(
-                    esc(
-                      actText ||
-                        "Послуги надані в повному обсязі та в установлені строки. Замовник претензій щодо обсягу, якості та строків надання послуг не має."
-                    ),
-                    { size: 17, color: C.slate800, bold: true }
-                  ),
-                ],
-              }),
-            ],
-          }),
-        ],
-      }),
+  return new Paragraph({
+    spacing: { before: 120, after: 160 },
+    children: [
+      run(
+        esc(
+          actText ||
+            "Послуги надані в повному обсязі та в установлені строки. Замовник претензій щодо обсягу, якості та строків надання послуг не має."
+        ),
+        { size: 17, color: C.slate800, bold: true }
+      ),
     ],
   });
 }
 
 // 8. Signatures Block
-function signatureBlock(isInvoice: boolean, fop: any, buyer: any) {
+function signatureBlock(isInvoice: boolean, fop: any, buyer: any, doc?: any) {
   const divider = new Paragraph({
     spacing: { before: 200, after: 120 },
     border: {
@@ -662,8 +685,8 @@ function signatureBlock(isInvoice: boolean, fop: any, buyer: any) {
 
   if (isInvoice) {
     const tableWidth = 5200;
-    const col1 = 1500;
-    const col2 = 3700;
+    const col1 = 2400;
+    const col2 = 2800;
 
     const table = new Table({
       width: { size: tableWidth, type: WidthType.DXA },
@@ -701,7 +724,8 @@ function signatureBlock(isInvoice: boolean, fop: any, buyer: any) {
                           width: { size: col1, type: WidthType.DXA },
                           borders: sigLineBorder,
                           margins: { bottom: 30, top: 0, left: 0, right: 0 },
-                          children: [new Paragraph({ children: [run("(підпис)", { size: 14, color: C.slate500 })] })],
+                          verticalAlign: VerticalAlign.BOTTOM,
+                          children: [buildSignatureParagraph(doc, 200, 82)],
                         }),
                         new TableCell({
                           width: { size: col2, type: WidthType.DXA },
@@ -734,8 +758,8 @@ function signatureBlock(isInvoice: boolean, fop: any, buyer: any) {
   // Act Signatures: 2 columns
   const colWidth = 4400;
   const gapWidth = 838; // 4400 + 838 + 4400 = 9638
-  const subCol1 = 1300;
-  const subCol2 = 3100;
+  const subCol1 = 1850;
+  const subCol2 = 2550;
 
   const actSignaturesTable = new Table({
     width: { size: PAGE_WIDTH, type: WidthType.DXA },
@@ -765,7 +789,8 @@ function signatureBlock(isInvoice: boolean, fop: any, buyer: any) {
                         width: { size: subCol1, type: WidthType.DXA },
                         borders: sigLineBorder,
                         margins: { bottom: 30, top: 0, left: 0, right: 0 },
-                        children: [new Paragraph({ children: [run("(підпис)", { size: 14, color: C.slate500 })] })],
+                        verticalAlign: VerticalAlign.BOTTOM,
+                        children: [buildSignatureParagraph(doc, 155, 64)],
                       }),
                       new TableCell({
                         width: { size: subCol2, type: WidthType.DXA },
@@ -853,45 +878,414 @@ export function buildDocumentDocx(doc: any): Document {
   const formattedDate = formatUkDateLong(doc.date);
   const totalInWords = numberToWordsUk(Number(doc.totalAmount) || 0);
 
-  const children: any[] = [];
+function extractCityUk(address?: string): string {
+  if (!address) return "м. Київ";
+  const match = String(address).match(/(?:м\.|місто)\s*([^,;]+)/i);
+  if (match?.[1]) return `м. ${match[1].trim()}`;
+  return "м. Київ";
+}
 
-  // 1. Bank Details (Invoice only)
+function formatFopShortUk(fullName: string): string {
+  const cleaned = String(fullName || "").replace(/^ФОП\s+/i, "").trim();
+  const parts = cleaned.split(/\s+/);
+  if (parts.length >= 3) return `${parts[0]} ${parts[1][0]}. ${parts[2][0]}.`;
+  if (parts.length === 2) return `${parts[0]} ${parts[1][0]}.`;
+  return cleaned || fullName;
+}
+
+function buildClassicActChildren(doc: any, fop: any, buyer: any, formattedDate: string, totalInWords: string): any[] {
+  const city = extractCityUk(fop.address);
+  const fopShort = formatFopShortUk(fop.fullName);
+  const buyerDisplay = esc(buyer.name || buyer.shortName || "");
+  const actText = esc(
+    doc.actText ||
+      "Послуги надані в повному обсязі та в установлені строки. Замовник претензій щодо обсягу, якості та строків надання послуг не має."
+  );
+
+  const out: any[] = [];
+
+  // 1. Centered title
+  out.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 40 },
+      children: [run(`АКТ № ${esc(doc.number)}`, { bold: true, size: 32, color: C.slate900 })],
+    }),
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 200 },
+      children: [run("приймання-передачі наданих послуг (виконаних робіт)", { size: 20, color: C.slate800 })],
+    })
+  );
+
+  // 2. City & date row with bottom line
+  out.push(
+    new Table({
+      width: { size: PAGE_WIDTH, type: WidthType.DXA },
+      columnWidths: [4819, 4819],
+      borders: bordersNone,
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: 4819, type: WidthType.DXA },
+              borders: { top: borderNone, left: borderNone, right: borderNone, bottom: borderSolid800 },
+              margins: { top: 0, bottom: 70, left: 0, right: 0 },
+              children: [new Paragraph({ children: [run(city, { size: 19, color: C.slate900 })] })],
+            }),
+            new TableCell({
+              width: { size: 4819, type: WidthType.DXA },
+              borders: { top: borderNone, left: borderNone, right: borderNone, bottom: borderSolid800 },
+              margins: { top: 0, bottom: 70, left: 0, right: 0 },
+              children: [
+                new Paragraph({
+                  alignment: AlignmentType.RIGHT,
+                  children: [run(formattedDate, { size: 19, color: C.slate900 })],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    })
+  );
+
+  // 3. Preamble
+  out.push(
+    new Paragraph({
+      alignment: AlignmentType.BOTH,
+      spacing: { before: 200, after: 200 },
+      children: [
+        run("Ми, що нижче підписалися: Виконавець — ", { size: 18 }),
+        run(esc(fop.fullName), { size: 18, bold: true }),
+        run(` (РНОКПП ${esc(fop.taxId)}), з однієї сторони, та Замовник — `, { size: 18 }),
+        run(buyerDisplay, { size: 18, bold: true }),
+        run(buyer.edrpou ? ` (ЄДРПОУ ${esc(buyer.edrpou)})` : "", { size: 18 }),
+        run(", з іншої сторони, склали цей Акт про те, що Виконавець надав, а Замовник прийняв такі послуги (роботи):", { size: 18 }),
+      ],
+    })
+  );
+
+  // 4. Clean bordered items table (no shading) with inline total row
+  const colWidths = [500, 4738, 900, 800, 1350, 1350];
+  const cellMargins = { top: 38, bottom: 38, left: 65, right: 65 };
+
+  const headerRow = new TableRow({
+    children: [
+      { text: "№", align: AlignmentType.CENTER, w: colWidths[0] },
+      { text: "Найменування робіт / послуг", align: AlignmentType.LEFT, w: colWidths[1] },
+      { text: "Од.", align: AlignmentType.CENTER, w: colWidths[2] },
+      { text: "К-сть", align: AlignmentType.CENTER, w: colWidths[3] },
+      { text: "Ціна, грн", align: AlignmentType.RIGHT, w: colWidths[4] },
+      { text: "Сума, грн", align: AlignmentType.RIGHT, w: colWidths[5] },
+    ].map(
+      (col) =>
+        new TableCell({
+          width: { size: col.w, type: WidthType.DXA },
+          borders: tableBordersAll800,
+          margins: cellMargins,
+          verticalAlign: VerticalAlign.CENTER,
+          children: [new Paragraph({ alignment: col.align, children: [run(col.text, { bold: true, size: 17 })] })],
+        })
+    ),
+  });
+
+  const itemRows = (doc.items || []).map(
+    (item: any, idx: number) =>
+      new TableRow({
+        children: [
+          new TableCell({
+            width: { size: colWidths[0], type: WidthType.DXA },
+            borders: tableBordersAll800,
+            margins: cellMargins,
+            children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [run(String(idx + 1), { size: 17 })] })],
+          }),
+          new TableCell({
+            width: { size: colWidths[1], type: WidthType.DXA },
+            borders: tableBordersAll800,
+            margins: cellMargins,
+            children: [new Paragraph({ children: [run(esc(item.description), { size: 17 })] })],
+          }),
+          new TableCell({
+            width: { size: colWidths[2], type: WidthType.DXA },
+            borders: tableBordersAll800,
+            margins: cellMargins,
+            children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [run(esc(item.unit), { size: 17 })] })],
+          }),
+          new TableCell({
+            width: { size: colWidths[3], type: WidthType.DXA },
+            borders: tableBordersAll800,
+            margins: cellMargins,
+            children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [run(String(item.quantity), { size: 17 })] })],
+          }),
+          new TableCell({
+            width: { size: colWidths[4], type: WidthType.DXA },
+            borders: tableBordersAll800,
+            margins: cellMargins,
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [run(formatCurrencyUk(item.price).replace(" грн", ""), { size: 17 })],
+              }),
+            ],
+          }),
+          new TableCell({
+            width: { size: colWidths[5], type: WidthType.DXA },
+            borders: tableBordersAll800,
+            margins: cellMargins,
+            children: [
+              new Paragraph({
+                alignment: AlignmentType.RIGHT,
+                children: [run(formatCurrencyUk(item.amount).replace(" грн", ""), { size: 17 })],
+              }),
+            ],
+          }),
+        ],
+      })
+  );
+
+  const totalRow = new TableRow({
+    children: [
+      new TableCell({
+        width: { size: colWidths[0] + colWidths[1] + colWidths[2] + colWidths[3] + colWidths[4], type: WidthType.DXA },
+        columnSpan: 5,
+        borders: tableBordersAll800,
+        margins: cellMargins,
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.RIGHT,
+            children: [run("Всього (без ПДВ):", { bold: true, size: 17 })],
+          }),
+        ],
+      }),
+      new TableCell({
+        width: { size: colWidths[5], type: WidthType.DXA },
+        borders: tableBordersAll800,
+        margins: cellMargins,
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.RIGHT,
+            children: [run(formatCurrencyUk(doc.totalAmount).replace(" грн", ""), { bold: true, size: 17 })],
+          }),
+        ],
+      }),
+    ],
+  });
+
+  out.push(
+    new Table({
+      width: { size: PAGE_WIDTH, type: WidthType.DXA },
+      columnWidths: colWidths,
+      borders: tableBordersAll800,
+      rows: [headerRow, ...itemRows, totalRow],
+    })
+  );
+
+  // 5. Sum in words & act clauses (plain text)
+  out.push(
+    new Paragraph({
+      spacing: { before: 200, after: 120 },
+      children: [
+        run("Загальна вартість наданих послуг (виконаних робіт) становить: ", { size: 18 }),
+        run(totalInWords, { size: 18, bold: true, italics: true }),
+        run(" (без ПДВ).", { size: 18 }),
+      ],
+    }),
+    new Paragraph({
+      spacing: { before: 0, after: 100 },
+      children: [run(actText, { size: 18 })],
+    }),
+    new Paragraph({
+      spacing: { before: 0, after: 280 },
+      children: [
+        run(
+          "Цей Акт складено у двох примірниках, що мають однакову юридичну силу — по одному для кожної зі Сторін.",
+          { size: 18 }
+        ),
+      ],
+    })
+  );
+
+  // 6. Requisites & signatures (2 columns)
+  out.push(
+    new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 120, after: 200 },
+      children: [run("РЕКВІЗИТИ ТА ПІДПИСИ СТОРІН", { bold: true, size: 18, color: C.slate900 })],
+    })
+  );
+
+  const colW = 4450;
+  const gapW = 738;
+  const sigLine = { bottom: borderSolid800, top: borderNone, left: borderNone, right: borderNone };
+
+  const execLines: Paragraph[] = [
+    new Paragraph({ spacing: { after: 60 }, children: [run("ВИКОНАВЕЦЬ:", { bold: true, size: 17 })] }),
+    new Paragraph({ spacing: { after: 30 }, children: [run(esc(fop.fullName), { bold: true, size: 17 })] }),
+    new Paragraph({ spacing: { after: 30 }, children: [run(`РНОКПП (ІПН): ${esc(fop.taxId)}`, { size: 16 })] }),
+    new Paragraph({ spacing: { after: 30 }, children: [run(`IBAN: ${esc(fop.iban)}`, { size: 16 })] }),
+    new Paragraph({ spacing: { after: 30 }, children: [run(esc(fop.bankName), { size: 16 })] }),
+  ];
+  if (fop.address) execLines.push(new Paragraph({ spacing: { after: 30 }, children: [run(`Адреса: ${esc(fop.address)}`, { size: 16 })] }));
+  if (fop.phone) execLines.push(new Paragraph({ spacing: { after: 30 }, children: [run(`Тел.: ${esc(fop.phone)}`, { size: 16 })] }));
+  if (fop.email) execLines.push(new Paragraph({ spacing: { after: 30 }, children: [run(`Email: ${esc(fop.email)}`, { size: 16 })] }));
+
+  const custLines: Paragraph[] = [
+    new Paragraph({ spacing: { after: 60 }, children: [run("ЗАМОВНИК:", { bold: true, size: 17 })] }),
+    new Paragraph({ spacing: { after: 30 }, children: [run(buyerDisplay, { bold: true, size: 17 })] }),
+  ];
+  if (buyer.edrpou) {
+    custLines.push(
+      new Paragraph({
+        spacing: { after: 30 },
+        children: [run(`ЄДРПОУ: ${esc(buyer.edrpou)}${buyer.ipn ? `, ІПН: ${esc(buyer.ipn)}` : ""}`, { size: 16 })],
+      })
+    );
+  }
+  if (buyer.address) custLines.push(new Paragraph({ spacing: { after: 30 }, children: [run(`Адреса: ${esc(buyer.address)}`, { size: 16 })] }));
+  if (buyer.contactPerson) custLines.push(new Paragraph({ spacing: { after: 30 }, children: [run(`Контактна особа: ${esc(buyer.contactPerson)}`, { size: 16 })] }));
+  if (buyer.phone) custLines.push(new Paragraph({ spacing: { after: 30 }, children: [run(`Тел.: ${esc(buyer.phone)}`, { size: 16 })] }));
+  if (buyer.email) custLines.push(new Paragraph({ spacing: { after: 30 }, children: [run(`Email: ${esc(buyer.email)}`, { size: 16 })] }));
+
+  out.push(
+    new Table({
+      width: { size: PAGE_WIDTH, type: WidthType.DXA },
+      columnWidths: [colW, gapW, colW],
+      borders: bordersNone,
+      rows: [
+        new TableRow({
+          children: [
+            new TableCell({ width: { size: colW, type: WidthType.DXA }, borders: bordersNone, verticalAlign: VerticalAlign.TOP, children: execLines }),
+            new TableCell({ width: { size: gapW, type: WidthType.DXA }, borders: bordersNone, children: [new Paragraph({ children: [] })] }),
+            new TableCell({ width: { size: colW, type: WidthType.DXA }, borders: bordersNone, verticalAlign: VerticalAlign.TOP, children: custLines }),
+          ],
+        }),
+        new TableRow({
+          children: [
+            new TableCell({ width: { size: colW, type: WidthType.DXA }, borders: bordersNone, children: [new Paragraph({ spacing: { before: 240 }, children: [] })] }),
+            new TableCell({ width: { size: gapW, type: WidthType.DXA }, borders: bordersNone, children: [new Paragraph({ children: [] })] }),
+            new TableCell({ width: { size: colW, type: WidthType.DXA }, borders: bordersNone, children: [new Paragraph({ spacing: { before: 240 }, children: [] })] }),
+          ],
+        }),
+        new TableRow({
+          children: [
+            new TableCell({
+              width: { size: colW, type: WidthType.DXA },
+              borders: bordersNone,
+              verticalAlign: VerticalAlign.BOTTOM,
+              children: [
+                new Table({
+                  width: { size: colW, type: WidthType.DXA },
+                  columnWidths: [1950, 2500],
+                  borders: bordersNone,
+                  rows: [
+                    new TableRow({
+                      children: [
+                        new TableCell({
+                          width: { size: 1950, type: WidthType.DXA },
+                          borders: sigLine,
+                          margins: { bottom: 30, top: 0, left: 0, right: 0 },
+                          verticalAlign: VerticalAlign.BOTTOM,
+                          children: [buildSignatureParagraph(doc, 155, 64)],
+                        }),
+                        new TableCell({
+                          width: { size: 2500, type: WidthType.DXA },
+                          borders: sigLine,
+                          margins: { bottom: 30, top: 0, left: 0, right: 0 },
+                          verticalAlign: VerticalAlign.BOTTOM,
+                          children: [
+                            new Paragraph({
+                              alignment: AlignmentType.RIGHT,
+                              children: [run(esc(fopShort), { size: 17 })],
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                new Paragraph({ spacing: { before: 30 }, children: [run("М.П. (за наявності)", { size: 14, color: C.slate500 })] }),
+              ],
+            }),
+            new TableCell({ width: { size: gapW, type: WidthType.DXA }, borders: bordersNone, children: [new Paragraph({ children: [] })] }),
+            new TableCell({
+              width: { size: colW, type: WidthType.DXA },
+              borders: bordersNone,
+              verticalAlign: VerticalAlign.BOTTOM,
+              children: [
+                new Table({
+                  width: { size: colW, type: WidthType.DXA },
+                  columnWidths: [1950, 2500],
+                  borders: bordersNone,
+                  rows: [
+                    new TableRow({
+                      children: [
+                        new TableCell({
+                          width: { size: 1950, type: WidthType.DXA },
+                          borders: sigLine,
+                          margins: { bottom: 30, top: 0, left: 0, right: 0 },
+                          children: [new Paragraph({ children: [run("(підпис)", { size: 14, color: C.slate500 })] })],
+                        }),
+                        new TableCell({
+                          width: { size: 2500, type: WidthType.DXA },
+                          borders: sigLine,
+                          margins: { bottom: 30, top: 0, left: 0, right: 0 },
+                          children: [
+                            new Paragraph({
+                              alignment: AlignmentType.RIGHT,
+                              children: [run(esc(buyer.contactPerson || ""), { size: 17 })],
+                            }),
+                          ],
+                        }),
+                      ],
+                    }),
+                  ],
+                }),
+                new Paragraph({ spacing: { before: 30 }, children: [run("М.П. (за наявності)", { size: 14, color: C.slate500 })] }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    })
+  );
+
+  return out;
+}
+
+  const children: any[] = isInvoice ? [] : buildClassicActChildren(doc, fop, buyer, formattedDate, totalInWords);
+
   if (isInvoice) {
+    // 1. Bank Details (Invoice only)
     children.push(bankDetailsTable(fop));
-  }
 
-  // 2. Title & Date
-  children.push(...headerBlock(isInvoice, doc.number, formattedDate));
+    // 2. Title & Date
+    children.push(...headerBlock(true, doc.number, formattedDate));
 
-  // 3. Requisites
-  children.push(reqBlock(isInvoice, fop, buyer, doc.notes));
+    // 3. Requisites
+    children.push(reqBlock(true, fop, buyer, doc.notes));
 
-  // Spacing before items table
-  children.push(new Paragraph({ spacing: { before: 120, after: 0 }, children: [] }));
-
-  // 4. Items Table
-  children.push(itemsTable(doc));
-
-  // Spacing before totals
-  children.push(new Paragraph({ spacing: { before: 100, after: 0 }, children: [] }));
-
-  // 5. Totals (Right Aligned)
-  children.push(totalsTable(doc.totalAmount));
-
-  // Spacing before sum in words
-  children.push(new Paragraph({ spacing: { before: 120, after: 0 }, children: [] }));
-
-  // 6. Sum in words
-  children.push(sumInWordsBox(totalInWords));
-
-  // 7. Act Clause (Act only)
-  if (!isInvoice) {
+    // Spacing before items table
     children.push(new Paragraph({ spacing: { before: 120, after: 0 }, children: [] }));
-    children.push(actClauseBox(doc.actText));
-  }
 
-  // 8. Signatures Block
-  children.push(...signatureBlock(isInvoice, fop, buyer));
+    // 4. Items Table
+    children.push(itemsTable(doc));
+
+    // Spacing before totals
+    children.push(new Paragraph({ spacing: { before: 100, after: 0 }, children: [] }));
+
+    // 5. Totals (Right Aligned)
+    children.push(totalsTable(doc.totalAmount));
+
+    // Spacing before sum in words
+    children.push(new Paragraph({ spacing: { before: 120, after: 0 }, children: [] }));
+
+    // 6. Sum in words
+    children.push(sumInWordsBox(totalInWords, true));
+
+    // 8. Signatures Block
+    children.push(...signatureBlock(true, fop, buyer, doc));
+  }
 
   return new Document({
     creator: "Accounter",

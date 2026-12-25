@@ -1,14 +1,73 @@
+import "dotenv/config";
 import express from "express";
+import fs from "fs/promises";
 import path from "path";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
-import { generateDocumentDocx } from "./docxGenerator";
+import { generateDocumentDocxBlob } from "./docxGenerator";
+
+const DATA_FILE = process.env.DATA_FILE || path.join(process.cwd(), "data", "accounter-db.json");
+
+function isValidAppData(value: any): boolean {
+  return (
+    value &&
+    typeof value === "object" &&
+    value.fopDetails &&
+    typeof value.fopDetails === "object" &&
+    Array.isArray(value.counterparties) &&
+    Array.isArray(value.documents)
+  );
+}
+
+async function readDbFile(): Promise<any | null> {
+  try {
+    const raw = await fs.readFile(DATA_FILE, "utf-8");
+    const parsed = JSON.parse(raw);
+    return isValidAppData(parsed) ? parsed : null;
+  } catch (err: any) {
+    if (err?.code === "ENOENT") return null;
+    throw err;
+  }
+}
+
+async function writeDbFile(data: any): Promise<string> {
+  const dir = path.dirname(DATA_FILE);
+  await fs.mkdir(dir, { recursive: true });
+  const tmpFile = `${DATA_FILE}.tmp`;
+  await fs.writeFile(tmpFile, JSON.stringify(data, null, 2), "utf-8");
+  await fs.rename(tmpFile, DATA_FILE);
+  return new Date().toISOString();
+}
 
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: "10mb" }));
 
   const PORT = Number(process.env.PORT || 3000);
+
+  app.get("/api/data", async (_req, res) => {
+    try {
+      const data = await readDbFile();
+      return res.json({ exists: data !== null, data });
+    } catch (error) {
+      console.error("Failed to read DB file:", error);
+      return res.status(500).json({ error: "Не вдалося прочитати файл бази даних" });
+    }
+  });
+
+  app.put("/api/data", async (req, res) => {
+    const data = req.body?.data ?? req.body;
+    if (!isValidAppData(data)) {
+      return res.status(400).json({ error: "Некоректний формат даних" });
+    }
+    try {
+      const updatedAt = await writeDbFile(data);
+      return res.json({ ok: true, updatedAt });
+    } catch (error) {
+      console.error("Failed to write DB file:", error);
+      return res.status(500).json({ error: "Не вдалося зберегти файл бази даних" });
+    }
+  });
 
   app.post("/api/documents/docx", async (req, res) => {
     const doc = req.body?.document;
@@ -17,7 +76,8 @@ async function startServer() {
     }
 
     try {
-      const docx = await generateDocumentDocx(doc);
+      const docxBlob = await generateDocumentDocxBlob(doc);
+      const docx = Buffer.from(await docxBlob.arrayBuffer());
       const prefix = doc.type === "INVOICE" ? "Rakhunok" : "Akt";
       res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
       res.setHeader("Content-Disposition", `attachment; filename="${prefix}_${String(doc.number).replace(/[^\w.-]/g, "_")}.docx"`);

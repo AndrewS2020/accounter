@@ -17,6 +17,8 @@ import {
   Chip,
   Paper,
   Divider,
+  Checkbox,
+  FormControlLabel,
 } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteIcon from "@mui/icons-material/Delete";
@@ -60,6 +62,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
   const [selectedCounterpartyId, setSelectedCounterpartyId] = useState("");
   const [notes, setNotes] = useState(settings.defaultInvoiceNotes);
   const [actText, setActText] = useState(settings.defaultActText);
+  const [includeSignature, setIncludeSignature] = useState(true);
 
   const [items, setItems] = useState<ServiceItem[]>([
     {
@@ -81,12 +84,14 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
       setItems(editingDoc.items || []);
       setNotes(editingDoc.notes || settings.defaultInvoiceNotes);
       setActText(editingDoc.actText || settings.defaultActText);
+      setIncludeSignature(editingDoc.includeSignature !== false);
     } else {
       const type = initialType;
       setDocType(type);
       setDocDate(getTodayFormatted());
       setNotes(settings.defaultInvoiceNotes);
       setActText(settings.defaultActText);
+      setIncludeSignature(true);
 
       // Auto generate next number for current year
       const year = getCurrentYear();
@@ -182,6 +187,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
       totalAmount: totalAmount,
       notes: docType === "INVOICE" ? notes : undefined,
       actText: docType === "ACT" ? actText : undefined,
+      includeSignature,
       createdAt: editingDoc ? editingDoc.createdAt : new Date().toISOString(),
     };
 
@@ -270,7 +276,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                 <MenuItem key={c.id} value={c.id}>
                   <div className="flex justify-between items-center w-full gap-3">
                     <span className="font-semibold text-slate-900 truncate">{c.shortName || c.name}</span>
-                    <span className="text-xs text-slate-500 font-mono shrink-0">
+                    <span className="text-xs text-slate-500 tabular-nums shrink-0">
                       ЄДРПОУ: {c.edrpou}{c.ipn ? ` · ІПН: ${c.ipn}` : ""}
                     </span>
                   </div>
@@ -337,7 +343,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
                       onChange={(e) => handleItemChange(item.id, "price", parseFloat(e.target.value) || 0)}
                     />
                   </TableCell>
-                  <TableCell className="p-2 font-mono font-bold text-slate-900 align-middle text-right">
+                  <TableCell className="p-2 tabular-nums font-semibold text-slate-900 align-middle text-right">
                     {formatCurrencyUk(item.amount)}
                   </TableCell>
                   <TableCell className="p-2 text-center">
@@ -352,7 +358,7 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
 
           <div className="flex justify-end items-center mt-3 p-3 bg-slate-900 text-white rounded-lg">
             <span className="text-sm font-medium mr-4">ВСЬОГО ДО СПЛАТИ:</span>
-            <span className="text-xl font-bold font-mono">{formatCurrencyUk(totalAmount)}</span>
+            <span className="text-xl font-bold tabular-nums">{formatCurrencyUk(totalAmount)}</span>
           </div>
         </div>
 
@@ -376,6 +382,26 @@ export const DocumentEditorModal: React.FC<DocumentEditorModalProps> = ({
             onChange={(e) => setActText(e.target.value)}
           />
         )}
+
+        <FormControlLabel
+          control={
+            <Checkbox
+              checked={includeSignature}
+              onChange={(e) => setIncludeSignature(e.target.checked)}
+              color="primary"
+            />
+          }
+          label={
+            <span className="text-sm text-slate-700">
+              Додавати підпис ФОП у документ
+              {!fopDetails.signatureDataUrl && (
+                <span className="text-xs text-slate-400 ml-2">
+                  (намалюйте підпис у розділі «Налаштування»)
+                </span>
+              )}
+            </span>
+          }
+        />
       </DialogContent>
 
       <DialogActions className="p-4 border-t border-slate-200" sx={{ p: 2 }}>

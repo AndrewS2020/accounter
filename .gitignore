@@ -8,4 +8,5 @@ coverage/
 !.env.example
 .codex/
 *.zip
+data/
 

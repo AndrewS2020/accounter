@@ -146,3 +146,32 @@ export async function persistAppData(data: AppData): Promise<void> {
     // LocalStorage quota might be exceeded if many documents, which is fine since IndexedDB has it
   }
 }
+
+export async function fetchServerData(): Promise<{ available: boolean; data: AppData | null }> {
+  try {
+    const res = await fetch("/api/data", { cache: "no-store" });
+    if (!res.ok) return { available: false, data: null };
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) return { available: false, data: null };
+    const json = await res.json();
+    if (json?.exists && json?.data?.fopDetails && Array.isArray(json.data.counterparties) && Array.isArray(json.data.documents)) {
+      return { available: true, data: json.data as AppData };
+    }
+    return { available: true, data: null };
+  } catch {
+    return { available: false, data: null };
+  }
+}
+
+export async function saveServerData(data: AppData): Promise<boolean> {
+  try {
+    const res = await fetch("/api/data", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data }),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}

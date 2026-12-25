@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { ThemeProvider, createTheme, CssBaseline, Button, IconButton } from "@mui/material";
 import MenuIcon from "@mui/icons-material/Menu";
 import ReceiptIcon from "@mui/icons-material/Receipt";
@@ -6,7 +6,7 @@ import PeopleIcon from "@mui/icons-material/People";
 import SettingsIcon from "@mui/icons-material/Settings";
 import AddIcon from "@mui/icons-material/Add";
 import { AppData, Counterparty, Document, DocumentType, FopDetails, AppSettings } from "./types";
-import { loadAppData, getInitialSyncState, persistAppData } from "./utils/idbStorage";
+import { loadAppData, getInitialSyncState, persistAppData, fetchServerData, saveServerData } from "./utils/idbStorage";
 import { SidebarNavigation, NavTab } from "./components/SidebarNavigation";
 import { CounterpartiesView } from "./components/CounterpartiesView";
 import { DocumentsView } from "./components/DocumentsView";
@@ -63,17 +63,52 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<NavTab>("documents");
   const [fileHandle, setFileHandle] = useState<FileSystemFileHandle | null>(null);
   const [documentRoute, setDocumentRoute] = useState<DocumentRoute | null>(() => getDocumentRoute());
+  const hasLoadedRef = useRef(false);
+  const saveTimerRef = useRef<number | null>(null);
 
-  // Load from IndexedDB (and auto-migrate from localStorage if first time)
+  // Load from server JSON DB first; fall back to IndexedDB/localStorage if unavailable or empty
   useEffect(() => {
-    loadAppData().then((data) => {
-      setAppData(data);
-    });
+    let cancelled = false;
+    (async () => {
+      const serverResult = await fetchServerData();
+      if (cancelled) return;
+
+      if (serverResult.available && serverResult.data) {
+        setAppData(serverResult.data);
+        await persistAppData(serverResult.data);
+      } else {
+        const localData = await loadAppData();
+        if (cancelled) return;
+        setAppData(localData);
+        if (serverResult.available) {
+          await saveServerData(localData);
+        }
+      }
+      hasLoadedRef.current = true;
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Auto-save data to IndexedDB (with backup to localStorage) on every change
+  // Auto-save data to IndexedDB/localStorage and server JSON file on every change
   useEffect(() => {
+    if (!hasLoadedRef.current) return;
     persistAppData(appData);
+
+    if (saveTimerRef.current !== null) {
+      window.clearTimeout(saveTimerRef.current);
+    }
+    saveTimerRef.current = window.setTimeout(() => {
+      saveServerData(appData);
+    }, 250);
+
+    return () => {
+      if (saveTimerRef.current !== null) {
+        window.clearTimeout(saveTimerRef.current);
+      }
+    };
   }, [appData]);
 
   useEffect(() => {
@@ -180,7 +215,7 @@ export default function App() {
     <ThemeProvider theme={theme}>
       <CssBaseline />
 
-      <div className="flex flex-col lg:flex-row min-h-screen bg-slate-100 font-sans">
+      <div className="flex flex-col lg:flex-row lg:h-screen bg-white lg:overflow-hidden font-sans">
         {/* SIDEBAR NAVIGATION */}
         <SidebarNavigation
           currentTab={currentTab}
@@ -191,10 +226,10 @@ export default function App() {
         />
 
         {/* MAIN CONTENT AREA */}
-        <main className="flex-1 p-4 w-full overflow-y-auto">
+        <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white overflow-hidden">
           {/* MOBILE HEADER BAR */}
-          <div className="lg:hidden flex justify-between items-center bg-slate-900 text-white p-4 rounded-xl mb-6 shadow-md">
-            <span className="font-bold text-sm">Accounter — Рахунки та Акти</span>
+          <div className="lg:hidden flex justify-between items-center bg-slate-900 text-white px-4 py-3">
+            <span className="font-semibold text-sm">Accounter</span>
             <Button
               size="small"
               variant="contained"
@@ -203,7 +238,7 @@ export default function App() {
               onClick={handleNewDocFromSidebar}
               className="text-xs font-semibold"
             >
-              + Документ
+              Документ
             </Button>
           </div>
 

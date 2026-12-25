@@ -1,36 +1,17 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
-  Card,
-  CardContent,
-  Typography,
-  Button,
-  TextField,
-  IconButton,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
-  Paper,
-  InputAdornment,
-  Tooltip,
-  Chip,
-  Tabs,
-  Tab,
-  Box,
-  Menu,
-  MenuItem,
-} from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
-import SearchIcon from "@mui/icons-material/Search";
-import EditIcon from "@mui/icons-material/Edit";
-import DeleteIcon from "@mui/icons-material/Delete";
-import VisibilityIcon from "@mui/icons-material/Visibility";
-import DownloadIcon from "@mui/icons-material/Download";
-import FileCopyIcon from "@mui/icons-material/FileCopy";
-import ReceiptIcon from "@mui/icons-material/Receipt";
-import DescriptionIcon from "@mui/icons-material/Description";
+  Plus,
+  Search,
+  Eye,
+  Download,
+  Copy,
+  Pencil,
+  Trash2,
+  FileText,
+  FileCheck2,
+  ChevronDown,
+  X,
+} from "lucide-react";
 import { Counterparty, Document, DocumentType, FopDetails, AppSettings } from "../types";
 import { formatCurrencyUk } from "../utils/numberToWordsUk";
 import { DocumentModalPdf } from "./DocumentModalPdf";
@@ -39,14 +20,14 @@ import { downloadDocumentPdf } from "../utils/downloadDocumentPdf";
 
 type DocumentRoute =
   | {
-  type: DocumentType;
-  counterpartyId?: string;
-  kind: "new";
-}
+      type: DocumentType;
+      counterpartyId?: string;
+      kind: "new";
+    }
   | {
-  kind: "edit";
-  documentId: string;
-};
+      kind: "edit";
+      documentId: string;
+    };
 
 interface DocumentsViewProps {
   documents: Document[];
@@ -75,30 +56,37 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 }) => {
   const [filterType, setFilterType] = useState<"ALL" | DocumentType>("ALL");
   const [search, setSearch] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
-  // Menu for "Новий документ" button
-  const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
-
-  // PDF Preview Modal state
   const [previewDoc, setPreviewDoc] = useState<Document | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
 
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    if (menuOpen) document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [menuOpen]);
+
   const handleOpenNewDoc = (type: DocumentType) => {
-    setAnchorEl(null);
+    setMenuOpen(false);
     onOpenNewDocument(type);
   };
 
-  const handleEditDoc = (doc: Document) => {
-    onOpenEditDocument(doc.id);
-  };
-
   const handleDuplicateDoc = (doc: Document) => {
-    const year = new Date().getFullYear();
     const duplicated: Document = {
       ...doc,
       id: `doc-${Date.now()}`,
       number: `${doc.number}-копія`,
-      date: new Date().toLocaleDateString("uk-UA", { day: "2-digit", month: "2-digit", year: "numeric" }),
+      date: new Date().toLocaleDateString("uk-UA", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      }),
       createdAt: new Date().toISOString(),
     };
     onSaveDocument(duplicated);
@@ -111,232 +99,323 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({
 
   const handleDownloadPdfDirect = async (doc: Document) => {
     try {
-      await downloadDocumentPdf(doc);
+      await downloadDocumentPdf(doc, fopDetails.signatureDataUrl);
     } catch (err) {
-      console.error("PDF download error:", err);
-      alert(err instanceof Error ? err.message : "Не вдалося створити PDF");
+      console.error("DOCX download error:", err);
+      alert(err instanceof Error ? err.message : "Не вдалося створити DOCX");
     }
   };
 
+  const invoiceCount = documents.filter((d) => d.type === "INVOICE").length;
+  const actCount = documents.filter((d) => d.type === "ACT").length;
+
   const filteredDocs = documents.filter((doc) => {
     if (filterType !== "ALL" && doc.type !== filterType) return false;
-    if (search) {
-      const q = search.toLowerCase();
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
       const numMatch = doc.number.toLowerCase().includes(q);
-      const cpMatch = doc.counterpartySnapshot.name.toLowerCase().includes(q);
+      const cpMatch = (doc.counterpartySnapshot.name || "").toLowerCase().includes(q);
+      const shortMatch = (doc.counterpartySnapshot.shortName || "").toLowerCase().includes(q);
+      const edrpouMatch = (doc.counterpartySnapshot.edrpou || "").toLowerCase().includes(q);
       const dateMatch = doc.date.includes(q);
-      return numMatch || cpMatch || dateMatch;
+      return numMatch || cpMatch || shortMatch || edrpouMatch || dateMatch;
     }
     return true;
   });
 
+  const filteredTotal = filteredDocs.reduce((sum, d) => sum + (Number(d.totalAmount) || 0), 0);
+
   if (documentRoute) {
-    const editingDoc = documentRoute.kind === "edit"
-      ? documents.find((doc) => doc.id === documentRoute.documentId) || null
-      : null;
+    const editingDoc =
+      documentRoute.kind === "edit"
+        ? documents.find((doc) => doc.id === documentRoute.documentId) || null
+        : null;
 
     return (
-      <DocumentEditorModal
-        open
-        layout="page"
-        onClose={onCloseDocumentRoute}
-        onSave={onSaveDocument}
-        editingDoc={editingDoc}
-        initialType={documentRoute.kind === "new" ? documentRoute.type : editingDoc?.type}
-        initialCounterpartyId={documentRoute.kind === "new" ? documentRoute.counterpartyId : undefined}
-        counterparties={counterparties}
-        existingDocuments={documents}
-        fopDetails={fopDetails}
-        settings={settings}
-      />
+      <div className="flex-1 min-h-0 overflow-y-auto bg-white">
+        <DocumentEditorModal
+          open
+          layout="page"
+          onClose={onCloseDocumentRoute}
+          onSave={onSaveDocument}
+          editingDoc={editingDoc}
+          initialType={documentRoute.kind === "new" ? documentRoute.type : editingDoc?.type}
+          initialCounterpartyId={
+            documentRoute.kind === "new" ? documentRoute.counterpartyId : undefined
+          }
+          counterparties={counterparties}
+          existingDocuments={documents}
+          fopDetails={fopDetails}
+          settings={settings}
+        />
+      </div>
     );
   }
 
+  const tabs: Array<{ id: "ALL" | DocumentType; label: string; count: number }> = [
+    { id: "ALL", label: "Всі", count: documents.length },
+    { id: "INVOICE", label: "Рахунки", count: invoiceCount },
+    { id: "ACT", label: "Акти", count: actCount },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* HEADER BAR */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-        <div>
-          <Typography variant="h5" component="h1" className="font-bold text-slate-900 flex items-center gap-2">
-            <ReceiptIcon className="text-blue-600" /> Документи ({documents.length})
-          </Typography>
-          <Typography variant="body2" className="text-slate-500 mt-1">
-            Виписка рахунків на оплату та актів наданих послуг у форматі ФОП України
-          </Typography>
+    <div className="flex-1 min-h-0 flex flex-col bg-white">
+      {/* COMPACT TOP TOOLBAR */}
+      <header className="shrink-0 px-6 py-3.5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 bg-white">
+        <div className="flex items-center gap-4 min-w-0">
+          <h1 className="text-[18px] font-semibold tracking-tight text-slate-900 whitespace-nowrap">
+            Документи
+          </h1>
+
+          {/* SEGMENTED FILTER */}
+          <div className="inline-flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200/70">
+            {tabs.map((tab) => {
+              const active = filterType === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterType(tab.id)}
+                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[12.5px] font-medium transition-all cursor-pointer whitespace-nowrap ${
+                    active
+                      ? "bg-white text-slate-900 shadow-xs"
+                      : "text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`text-[11px] tabular-nums ${
+                      active ? "text-slate-500" : "text-slate-400"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div>
-          <Button
-            variant="contained"
-            color="primary"
-            size="large"
-            startIcon={<AddIcon />}
-            onClick={(e) => setAnchorEl(e.currentTarget)}
-            className="shadow-md font-bold px-4 py-2"
-          >
-            Новий документ
-          </Button>
-
-          <Menu
-            anchorEl={anchorEl}
-            open={Boolean(anchorEl)}
-            onClose={() => setAnchorEl(null)}
-          >
-            <MenuItem onClick={() => handleOpenNewDoc("INVOICE")}>
-              <ReceiptIcon className="mr-2 text-blue-600" /> Рахунок на оплату
-            </MenuItem>
-            <MenuItem onClick={() => handleOpenNewDoc("ACT")}>
-              <DescriptionIcon className="mr-2 text-indigo-600" /> Акт наданих послуг
-            </MenuItem>
-          </Menu>
-        </div>
-      </div>
-
-      {/* FILTER TABS & SEARCH */}
-      <Card className="border border-slate-200 shadow-sm rounded-xl">
-        <CardContent className="p-4 space-y-4">
-          <div className="flex flex-col sm:flex-row justify-between items-center gap-4">
-            <Tabs
-              value={filterType}
-              onChange={(_, val) => setFilterType(val)}
-              indicatorColor="primary"
-              textColor="primary"
-            >
-              <Tab label={`Всі (${documents.length})`} value="ALL" />
-              <Tab label={`Рахунки (${documents.filter((d) => d.type === "INVOICE").length})`} value="INVOICE" />
-              <Tab label={`Акти (${documents.filter((d) => d.type === "ACT").length})`} value="ACT" />
-            </Tabs>
-
-            <TextField
-              size="small"
-              placeholder="Пошук за номером, контрагентом чи датою..."
+        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+          {/* SEARCH */}
+          <div className="relative flex-1 sm:flex-none sm:w-64">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full sm:w-80"
-              slotProps={{
-                input: {
-                  startAdornment: (
-                    <InputAdornment position="start">
-                      <SearchIcon className="text-slate-400" />
-                    </InputAdornment>
-                  ),
-                },
-              }}
+              placeholder="Пошук..."
+              className="w-full h-8 pl-8 pr-7 rounded-lg border border-slate-200 bg-slate-50/60 focus:bg-white text-[13px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 transition"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                aria-label="Очистити пошук"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
-        </CardContent>
-      </Card>
 
-      {/* TABLE OF DOCUMENTS */}
-      <TableContainer component={Paper} className="border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-        <Table>
-          <TableHead className="bg-slate-50">
-            <TableRow>
-              <TableCell className="font-bold text-slate-700">Тип</TableCell>
-              <TableCell className="font-bold text-slate-700">Номер</TableCell>
-              <TableCell className="font-bold text-slate-700">Дата</TableCell>
-              <TableCell className="font-bold text-slate-700">Контрагент</TableCell>
-              <TableCell align="right" className="font-bold text-slate-700">Сумма</TableCell>
-              <TableCell align="right" className="font-bold text-slate-700">Дії</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {filteredDocs.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={6} align="center" className="py-12 text-slate-400">
-                  <DescriptionIcon style={{ fontSize: 48 }} className="mb-2 text-slate-300 opacity-50" />
-                  <Typography variant="body1">Документів не знайдено</Typography>
-                  <Typography variant="body2" className="text-slate-400 mt-1">
-                    Створіть свій перший документ за допомогою кнопки "Новий документ" або у чаті з ІІ-асистентом
-                  </Typography>
-                </TableCell>
-              </TableRow>
-            ) : (
-              filteredDocs.map((doc) => (
-                <TableRow key={doc.id} hover className="transition-colors">
-                  <TableCell>
-                    {doc.type === "INVOICE" ? (
-                      <Chip label="Рахунок" size="small" color="primary" variant="outlined" className="font-semibold" />
-                    ) : (
-                      <Chip label="Акт" size="small" color="secondary" variant="outlined" className="font-semibold" />
-                    )}
-                  </TableCell>
-                  <TableCell className="font-mono font-bold text-slate-900">{doc.number}</TableCell>
-                  <TableCell className="text-slate-700 font-medium text-xs">{doc.date}</TableCell>
-                  <TableCell className="font-medium text-slate-900 text-xs">
-                    {doc.counterpartySnapshot.name}
-                  </TableCell>
-                  <TableCell align="right" className="font-mono font-bold text-slate-900 text-sm">
-                    {formatCurrencyUk(doc.totalAmount)}
-                  </TableCell>
-                  <TableCell align="right">
-                    <div className="flex justify-end gap-1">
-                      <Tooltip title="Просмотр PDF">
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          color="primary"
-                          startIcon={<VisibilityIcon />}
+          {/* CREATE DROPDOWN */}
+          <div className="relative shrink-0" ref={menuRef}>
+            <button
+              type="button"
+              onClick={() => setMenuOpen((v) => !v)}
+              className="h-8 inline-flex items-center gap-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[12.5px] font-medium px-3 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" strokeWidth={2.5} />
+              <span>Створити</span>
+              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+            </button>
+
+            {menuOpen && (
+              <div className="absolute right-0 mt-1.5 w-52 rounded-xl bg-white border border-slate-200 shadow-lg shadow-slate-900/10 py-1 z-30">
+                <button
+                  type="button"
+                  onClick={() => handleOpenNewDoc("INVOICE")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-50 hover:text-slate-900 cursor-pointer text-left"
+                >
+                  <FileText className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>Рахунок на оплату</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleOpenNewDoc("ACT")}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-[13px] text-slate-700 hover:bg-slate-50 hover:text-slate-900 cursor-pointer text-left"
+                >
+                  <FileCheck2 className="w-4 h-4 text-indigo-600 shrink-0" />
+                  <span>Акт наданих послуг</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* FULL-HEIGHT TABLE */}
+      <div className="flex-1 min-h-0 overflow-auto bg-white">
+        {filteredDocs.length === 0 ? (
+          <div className="h-full flex flex-col items-center justify-center text-center px-6 py-16">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+              <FileText className="w-6 h-6" strokeWidth={1.6} />
+            </div>
+            <div className="text-sm font-medium text-slate-800">Документів не знайдено</div>
+            <div className="text-xs text-slate-500 mt-1 max-w-xs">
+              Створіть перший рахунок або акт кнопкою «Створити» зверху
+            </div>
+          </div>
+        ) : (
+          <table className="w-full border-collapse text-left">
+            <thead className="sticky top-0 z-10 bg-slate-50/95 backdrop-blur-xs">
+              <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">
+                <th className="py-2.5 pl-6 pr-3 whitespace-nowrap w-[116px]">Тип</th>
+                <th className="py-2.5 px-3 whitespace-nowrap w-[124px]">Номер</th>
+                <th className="py-2.5 px-3 whitespace-nowrap w-[112px]">Дата</th>
+                <th className="py-2.5 px-3">Контрагент</th>
+                <th className="py-2.5 px-3 text-right whitespace-nowrap w-[148px]">Сума</th>
+                <th className="py-2.5 pl-3 pr-5 text-right whitespace-nowrap w-[184px]">Дії</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredDocs.map((doc) => {
+                const isInvoice = doc.type === "INVOICE";
+                const cpTitle = doc.counterpartySnapshot.shortName?.trim() || doc.counterpartySnapshot.name;
+                const cpSub = doc.counterpartySnapshot.edrpou
+                  ? `ЄДРПОУ ${doc.counterpartySnapshot.edrpou}`
+                  : doc.counterpartySnapshot.name;
+
+                return (
+                  <tr
+                    key={doc.id}
+                    onClick={() => handleViewPdf(doc)}
+                    className="group hover:bg-slate-50/90 transition-colors cursor-pointer"
+                  >
+                    {/* TYPE */}
+                    <td className="py-3 pl-6 pr-3 whitespace-nowrap">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[12px] font-medium ${
+                          isInvoice
+                            ? "bg-blue-50 text-blue-700"
+                            : "bg-indigo-50 text-indigo-700"
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            isInvoice ? "bg-blue-500" : "bg-indigo-500"
+                          }`}
+                        />
+                        {isInvoice ? "Рахунок" : "Акт"}
+                      </span>
+                    </td>
+
+                    {/* NUMBER */}
+                    <td className="py-3 px-3 whitespace-nowrap tabular-nums text-[13px] font-semibold text-slate-900">
+                      {doc.number}
+                    </td>
+
+                    {/* DATE */}
+                    <td className="py-3 px-3 whitespace-nowrap tabular-nums text-[13px] text-slate-500">
+                      {doc.date}
+                    </td>
+
+                    {/* COUNTERPARTY */}
+                    <td className="py-3 px-3 min-w-[200px] max-w-0">
+                      <div className="text-[13px] font-medium text-slate-900 truncate">
+                        {cpTitle}
+                      </div>
+                      <div className="text-[11.5px] text-slate-400 truncate tabular-nums">
+                        {cpSub}
+                      </div>
+                    </td>
+
+                    {/* AMOUNT */}
+                    <td className="py-3 px-3 text-right whitespace-nowrap tabular-nums text-[13.5px] font-semibold text-slate-900">
+                      {formatCurrencyUk(doc.totalAmount)}
+                    </td>
+
+                    {/* ACTIONS */}
+                    <td
+                      className="py-3 pl-3 pr-5 text-right whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="inline-flex items-center justify-end gap-0.5">
+                        <button
+                          type="button"
                           onClick={() => handleViewPdf(doc)}
-                          className="text-xs py-0 px-2"
+                          title="Перегляд"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
                         >
-                          Просмотр
-                        </Button>
-                      </Tooltip>
-
-                      <Tooltip title="Скачать PDF">
-                        <IconButton
-                          size="small"
-                          color="primary"
+                          <Eye className="w-[15px] h-[15px]" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleDownloadPdfDirect(doc)}
+                          title="Скачати DOCX"
+                          className="p-1.5 rounded-md text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
                         >
-                          <DownloadIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-
-                      <Tooltip title="Дублювати">
-                        <IconButton
-                          size="small"
-                          color="default"
+                          <Download className="w-[15px] h-[15px]" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleDuplicateDoc(doc)}
+                          title="Дублювати"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                         >
-                          <FileCopyIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-
-                      <Tooltip title="Редагувати">
-                        <IconButton size="small" onClick={() => handleEditDoc(doc)}>
-                          <EditIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-
-                      <Tooltip title="Видалити">
-                        <IconButton
-                          size="small"
-                          color="error"
+                          <Copy className="w-[15px] h-[15px]" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenEditDocument(doc.id)}
+                          title="Редагувати"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                        >
+                          <Pencil className="w-[15px] h-[15px]" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
                             if (confirm(`Видалити документ № ${doc.number}?`)) {
                               onDeleteDocument(doc.id);
                             }
                           }}
+                          title="Видалити"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
                         >
-                          <DeleteIcon fontSize="small" />
-                        </IconButton>
-                      </Tooltip>
-                    </div>
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                          <Trash2 className="w-[15px] h-[15px]" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
 
-      {/* PDF PREVIEW MODAL */}
+      {/* BOTTOM SUMMARY STATUS BAR */}
+      <footer className="shrink-0 px-6 py-2.5 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between text-[12px] text-slate-500">
+        <div className="tabular-nums">
+          Показано <span className="font-semibold text-slate-700">{filteredDocs.length}</span> з{" "}
+          <span className="font-semibold text-slate-700">{documents.length}</span>
+        </div>
+        <div className="tabular-nums">
+          Разом:{" "}
+          <span className="font-semibold text-slate-900">
+            {formatCurrencyUk(filteredTotal)}
+          </span>
+        </div>
+      </footer>
+
+      {/* PREVIEW MODAL */}
       <DocumentModalPdf
         open={previewOpen}
         onClose={() => setPreviewOpen(false)}
         document={previewDoc}
+        fallbackSignature={fopDetails.signatureDataUrl}
       />
     </div>
   );

@@ -6,6 +6,7 @@ export interface FopDetails {
   phone: string;
   email: string;
   address?: string;
+  signatureDataUrl?: string; // PNG data URL of drawn signature
 }
 
 export interface Counterparty {
@@ -46,6 +47,7 @@ export interface Document {
   totalAmount: number;
   notes?: string;
   actText?: string;
+  includeSignature?: boolean;
   createdAt: string;
 }
 

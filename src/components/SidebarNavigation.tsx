@@ -1,23 +1,11 @@
 import React from "react";
 import {
-  Drawer,
-  List,
-  ListItem,
-  ListItemButton,
-  ListItemIcon,
-  ListItemText,
-  Typography,
-  Button,
-  Divider,
-  Badge,
-  Box,
-} from "@mui/material";
-import PeopleIcon from "@mui/icons-material/People";
-import ReceiptIcon from "@mui/icons-material/Receipt";
-import SettingsIcon from "@mui/icons-material/Settings";
-import AutoAwesomeIcon from "@mui/icons-material/AutoAwesome";
-import AddIcon from "@mui/icons-material/Add";
-import AccountBalanceIcon from "@mui/icons-material/AccountBalance";
+  FileText,
+  Users,
+  Settings,
+  Plus,
+  Landmark,
+} from "lucide-react";
 
 export type NavTab = "counterparties" | "documents" | "settings";
 
@@ -36,100 +24,124 @@ export const SidebarNavigation: React.FC<SidebarNavigationProps> = ({
   counterpartiesCount,
   documentsCount,
 }) => {
-  const menuItems = [
+  const menuItems: Array<{
+    id: NavTab;
+    label: string;
+    icon: React.ReactNode;
+    count?: number;
+  }> = [
     {
-      id: "documents" as NavTab,
-      label: "1. Документи",
-      icon: <ReceiptIcon />,
+      id: "documents",
+      label: "Документи",
+      icon: <FileText className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />,
       count: documentsCount,
     },
     {
-      id: "counterparties" as NavTab,
-      label: "2. Контрагенти",
-      icon: <PeopleIcon />,
+      id: "counterparties",
+      label: "Контрагенти",
+      icon: <Users className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />,
       count: counterpartiesCount,
     },
     {
-      id: "settings" as NavTab,
-      label: "3. Налаштування",
-      icon: <SettingsIcon />,
+      id: "settings",
+      label: "Налаштування",
+      icon: <Settings className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />,
     },
   ];
 
   return (
-    <div className="w-full lg:w-64 bg-slate-900 text-white shrink-0 flex flex-col justify-between border-r border-slate-800 shadow-xl">
+    <aside className="w-full lg:w-[232px] bg-slate-50/80 text-slate-900 shrink-0 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-slate-200 lg:h-screen">
       <div>
-        {/* BRAND TITLE */}
-        <div className="p-4 border-b border-slate-800 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
-            <AccountBalanceIcon />
+        {/* BRAND */}
+        <div className="px-5 py-5 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-sm shadow-blue-600/25 shrink-0">
+            <Landmark className="w-[18px] h-[18px]" strokeWidth={2} />
           </div>
-          <div>
-            <Typography variant="h6" className="font-bold text-white leading-tight text-base">
+          <div className="min-w-0">
+            <div className="font-bold text-[15px] tracking-tight text-slate-900 leading-tight">
               Accounter
-            </Typography>
-            <Typography variant="caption" className="text-slate-400 block font-mono text-[11px]">
+            </div>
+            <div className="text-[11px] text-slate-500 leading-tight mt-0.5 truncate">
               Рахунки та Акти ФОП
-            </Typography>
+            </div>
           </div>
         </div>
 
-        <div className="p-3"></div>
+        {/* PRIMARY CTA */}
+        <div className="px-4 pb-4">
+          <button
+            type="button"
+            onClick={onNewDoc}
+            className="w-full flex items-center justify-center gap-2 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white text-[13px] font-semibold py-2.5 px-3.5 shadow-sm shadow-blue-600/20 transition-colors cursor-pointer"
+          >
+            <Plus className="w-4 h-4 shrink-0" strokeWidth={2.4} />
+            <span>Новий документ</span>
+          </button>
+        </div>
 
-        {/* MENU ITEMS (1. Контрагенти, 2. Документи, 3. Настройки) */}
-        <List className="px-3 space-y-1">
-          {menuItems.map((item) => {
-            const active = currentTab === item.id;
-            return (
-              <ListItem key={item.id} disablePadding>
-                <ListItemButton
-                  selected={active}
+        <div className="mx-4 border-t border-slate-100 mb-4" />
+
+        {/* NAV */}
+        <div className="px-3">
+          <div className="px-3 mb-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">
+            Розділи
+          </div>
+          <nav className="space-y-1">
+            {menuItems.map((item) => {
+              const active = currentTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`rounded-xl transition-all ${
+                  className={`relative w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-[13.5px] transition-all cursor-pointer ${
                     active
-                      ? "bg-blue-600 text-white font-bold shadow-md shadow-blue-600/30"
-                      : "text-slate-300 hover:bg-slate-800/80 hover:text-white"
+                      ? "bg-blue-50 text-blue-700 font-semibold"
+                      : "text-slate-600 font-medium hover:bg-slate-50 hover:text-slate-900"
                   }`}
                 >
-                  <ListItemIcon className={active ? "text-white" : "text-slate-400"}>
-                    {item.icon}
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={
-                      <span className="font-medium text-sm">
-                        {item.label}
-                      </span>
-                    }
-                  />
+                  {active && (
+                    <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-blue-600" />
+                  )}
+                  <span className="flex items-center gap-3 min-w-0">
+                    <span
+                      className={`transition-colors ${
+                        active ? "text-blue-600" : "text-slate-400"
+                      }`}
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="truncate">{item.label}</span>
+                  </span>
                   {item.count !== undefined && (
                     <span
-                      className={`text-xs px-2 py-0.5 rounded-full font-mono font-bold ${
-                        active ? "bg-white/20 text-white" : "bg-slate-800 text-slate-400"
+                      className={`text-[11px] px-2 py-0.5 rounded-md font-semibold tabular-nums ${
+                        active
+                          ? "bg-blue-100/90 text-blue-700"
+                          : "bg-slate-100 text-slate-500"
                       }`}
                     >
                       {item.count}
                     </span>
                   )}
-                </ListItemButton>
-              </ListItem>
-            );
-          })}
-        </List>
+                </button>
+              );
+            })}
+          </nav>
+        </div>
       </div>
 
-      {/* QUICK NEW DOC BUTTON IN SIDEBAR */}
-      <div className="p-4 border-t border-slate-800 bg-slate-950/50">
-        <Button
-          fullWidth
-          variant="outlined"
-          color="inherit"
-          startIcon={<AddIcon />}
-          onClick={onNewDoc}
-          className="border-slate-700 text-slate-200 hover:bg-slate-800 font-semibold py-2 rounded-xl text-xs"
-        >
-          Новий документ (&lt;30 сек)
-        </Button>
+      {/* FOOTER STATUS */}
+      <div className="px-5 py-4 border-t border-slate-100">
+        <div className="flex items-center gap-2 text-[11px] text-slate-500">
+          <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+          <span className="font-medium text-slate-600">Локальна БД</span>
+          <span className="text-slate-400">·</span>
+          <span className="text-[10.5px] text-slate-400 truncate">
+            JSON + IDB
+          </span>
+        </div>
       </div>
-    </div>
+    </aside>
   );
 };
